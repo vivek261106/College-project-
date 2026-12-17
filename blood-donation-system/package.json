@@ -1,0 +1,7 @@
+{
+  "name": "blood-donation-system",
+  "private": true,
+  "scripts": {
+    "start": "node backend/server.js"
+  }
+}

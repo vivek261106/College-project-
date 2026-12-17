@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Donor Register - Blood Donation Management System</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="container">
+  <h2>Donor Registration</h2>
+  <form id="registerForm">
+    <label for="name">Full Name</label>
+    <input type="text" id="name" required>
+
+    <label for="bloodGroup">Blood Group</label>
+    <select id="bloodGroup" required>
+      <option value="">-- Select --</option>
+      <option>A+</option><option>A-</option>
+      <option>B+</option><option>B-</option>
+      <option>AB+</option><option>AB-</option>
+      <option>O+</option><option>O-</option>
+    </select>
+
+    <label for="age">Age</label>
+    <input type="number" id="age" min="18" max="65" placeholder="Must be 18-65 to donate">
+
+    <label for="city">City</label>
+    <input type="text" id="city" placeholder="e.g. Mohali" required>
+
+    <label for="email">Email</label>
+    <input type="email" id="email" required>
+
+    <label for="phone">Phone Number</label>
+    <input type="text" id="phone" required>
+
+    <label for="password">Password</label>
+    <input type="password" id="password" required minlength="4">
+
+    <button type="submit" class="btn btn-block">Register</button>
+    <div id="msg" class="message"></div>
+  </form>
+
+  <p class="link-line">Already have an account? <a href="donor-login.html">Login here</a></p>
+  <p class="link-line"><a href="index.html">← Back to home</a></p>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+document.getElementById('registerForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = document.getElementById('name').value.trim();
+  const bloodGroup = document.getElementById('bloodGroup').value;
+  const age = document.getElementById('age').value;
+  const city = document.getElementById('city').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const password = document.getElementById('password').value;
+
+  try {
+    await apiRequest('/register', 'POST', { role: 'donor', name, bloodGroup, age, city, email, phone, password });
+    showMessage('msg', 'Registration successful! Redirecting to login...', 'success');
+    setTimeout(() => window.location.href = 'donor-login.html', 1200);
+  } catch (err) {
+    showMessage('msg', err.message, 'error');
+  }
+});
+</script>
+
+</body>
+</html>

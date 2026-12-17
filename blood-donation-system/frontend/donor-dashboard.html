@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Donor Dashboard - Blood Donation Management System</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="navbar">
+  <h1>❤️ Donor Dashboard</h1>
+  <div>
+    <span id="welcomeText" style="margin-right:10px;"></span>
+    <button onclick="logout()">Logout</button>
+  </div>
+</div>
+
+<div class="wide-container">
+
+  <div class="toggle-row">
+    <div>
+      <span class="blood-badge" id="bloodGroupBadge"></span>
+      <span class="status-text" style="margin-left:10px;">Availability status: <span id="statusText">-</span></span>
+    </div>
+    <button id="toggleBtn" class="btn btn-small">Toggle Availability</button>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Incoming Blood Requests</h3>
+      <div id="requestsContainer">
+        <p class="empty-note">Loading...</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>My Donation History</h3>
+      <div id="historyContainer">
+        <p class="empty-note">Loading...</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="js/api.js"></script>
+<script>
+let currentUser = requireLogin('donor');
+document.getElementById('welcomeText').textContent = 'Hi, ' + currentUser.name;
+document.getElementById('bloodGroupBadge').textContent = currentUser.bloodGroup;
+
+function renderStatus() {
+  const statusText = document.getElementById('statusText');
+  const toggleBtn = document.getElementById('toggleBtn');
+  statusText.textContent = currentUser.available ? 'Available' : 'Not Available';
+  statusText.style.color = currentUser.available ? '#166534' : '#6b7280';
+  toggleBtn.textContent = currentUser.available ? 'Mark as Unavailable' : 'Mark as Available';
+}
+renderStatus();
+
+document.getElementById('toggleBtn').addEventListener('click', async () => {
+  try {
+    const data = await apiRequest(`/donors/${currentUser.id}/availability`, 'PUT', { available: !currentUser.available });
+    currentUser.available = data.user.available;
+    saveSession(currentUser);
+    renderStatus();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+async function respondToRequest(requestId, status) {
+  try {
+    await apiRequest(`/requests/${requestId}`, 'PUT', { status });
+    if (status === 'completed') {
+      // Donor becomes unavailable after completing a donation (90-day rest period)
+      currentUser.available = false;
+      saveSession(currentUser);
+      renderStatus();
+    }
+    loadRequests();
+    loadHistory();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function loadRequests() {
+  const container = document.getElementById('requestsContainer');
+  try {
+    const data = await apiRequest(`/requests?role=donor&userId=${currentUser.id}`);
+    if (data.requests.length === 0) {
+      container.innerHTML = '<p class="empty-note">No blood requests yet.</p>';
+      return;
+    }
+    container.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Recipient</th><th>Hospital</th><th>Units</th><th>Urgency</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          ${data.requests.map(r => `
+            <tr>
+              <td>${r.recipientName}<br><small>${r.recipientPhone || ''}</small></td>
+              <td>${r.hospitalName || '-'}</td>
+              <td>${r.unitsNeeded}</td>
+              <td>${r.urgency}</td>
+              <td><span class="badge ${r.status}">${r.status}</span></td>
+              <td>
+                ${r.status === 'pending' ? `
+                  <button class="btn btn-success btn-small" onclick="respondToRequest(${r.id}, 'accepted')">Accept</button>
+                  <button class="btn btn-danger btn-small" onclick="respondToRequest(${r.id}, 'declined')">Decline</button>
+                ` : ''}
+                ${r.status === 'accepted' ? `
+                  <button class="btn btn-success btn-small" onclick="respondToRequest(${r.id}, 'completed')">Mark Donated</button>
+                ` : ''}
+                ${(r.status === 'declined' || r.status === 'completed') ? '-' : ''}
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  } catch (err) {
+    container.innerHTML = `<p class="empty-note">${err.message}</p>`;
+  }
+}
+
+async function loadHistory() {
+  const container = document.getElementById('historyContainer');
+  try {
+    const data = await apiRequest(`/donations?donorId=${currentUser.id}`);
+    if (data.history.length === 0) {
+      container.innerHTML = '<p class="empty-note">No completed donations yet.</p>';
+      return;
+    }
+    container.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Recipient</th><th>Hospital</th><th>Units</th><th>Date</th></tr>
+        </thead>
+        <tbody>
+          ${data.history.map(h => `
+            <tr>
+              <td>${h.recipientName}</td>
+              <td>${h.hospitalName || '-'}</td>
+              <td>${h.unitsNeeded}</td>
+              <td>${new Date(h.createdAt).toLocaleDateString()}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  } catch (err) {
+    container.innerHTML = `<p class="empty-note">${err.message}</p>`;
+  }
+}
+
+loadRequests();
+loadHistory();
+</script>
+
+</body>
+</html>

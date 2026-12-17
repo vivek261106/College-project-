@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Recipient Dashboard - Blood Donation Management System</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="navbar">
+  <h1>🏥 Recipient Dashboard</h1>
+  <div>
+    <span id="welcomeText" style="margin-right:10px;"></span>
+    <button onclick="logout()">Logout</button>
+  </div>
+</div>
+
+<div class="wide-container">
+
+  <div class="card">
+    <h3>Find a Donor</h3>
+    <div class="filters">
+      <div>
+        <label for="bloodGroupFilter">Blood Group</label>
+        <select id="bloodGroupFilter">
+          <option value="">All</option>
+          <option>A+</option><option>A-</option>
+          <option>B+</option><option>B-</option>
+          <option>AB+</option><option>AB-</option>
+          <option>O+</option><option>O-</option>
+        </select>
+      </div>
+      <div>
+        <label for="cityFilter">City</label>
+        <input type="text" id="cityFilter" placeholder="e.g. Mohali">
+      </div>
+      <div>
+        <button class="btn" id="searchBtn" style="margin-top:0;">Search</button>
+      </div>
+    </div>
+    <div id="donorsContainer">
+      <p class="empty-note">Search for donors by blood group and/or city.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>My Blood Requests</h3>
+    <div id="requestsContainer">
+      <p class="empty-note">Loading...</p>
+    </div>
+  </div>
+
+</div>
+
+<!-- Request Modal (simple inline form, shown/hidden) -->
+<div id="requestModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); align-items:center; justify-content:center;">
+  <div class="card" style="max-width:400px; width:90%;">
+    <h3>Send Blood Request</h3>
+    <form id="requestForm">
+      <input type="hidden" id="modalDonorId">
+      <label>Donor</label>
+      <input type="text" id="modalDonorName" disabled>
+
+      <label for="unitsNeeded">Units Needed</label>
+      <input type="number" id="unitsNeeded" min="1" value="1" required>
+
+      <label for="urgency">Urgency</label>
+      <select id="urgency">
+        <option>Normal</option>
+        <option>Urgent</option>
+        <option>Critical</option>
+      </select>
+
+      <label for="message">Message (optional)</label>
+      <textarea id="message" rows="2" placeholder="Any additional details..."></textarea>
+
+      <button type="submit" class="btn btn-block">Send Request</button>
+      <button type="button" class="btn btn-secondary btn-block" onclick="closeModal()">Cancel</button>
+      <div id="requestMsg" class="message"></div>
+    </form>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+let currentUser = requireLogin('recipient');
+document.getElementById('welcomeText').textContent = 'Hi, ' + currentUser.name;
+
+async function searchDonors() {
+  const bloodGroup = document.getElementById('bloodGroupFilter').value;
+  const city = document.getElementById('cityFilter').value.trim();
+  const container = document.getElementById('donorsContainer');
+  container.innerHTML = '<p class="empty-note">Searching...</p>';
+
+  try {
+    const params = new URLSearchParams();
+    if (bloodGroup) params.append('bloodGroup', bloodGroup);
+    if (city) params.append('city', city);
+    const data = await apiRequest(`/donors?${params.toString()}`);
+
+    if (data.donors.length === 0) {
+      container.innerHTML = '<p class="empty-note">No available donors found matching your search.</p>';
+      return;
+    }
+
+    container.innerHTML = `<div class="donor-list">${data.donors.map(d => `
+      <div class="donor-card">
+        <span class="blood-badge">${d.bloodGroup}</span>
+        <h4 style="margin-top:8px;">${d.name}</h4>
+        <p>📍 ${d.city || 'City not specified'}</p>
+        <p>🎂 Age: ${d.age || '-'}</p>
+        <button class="btn btn-small" style="margin-top:8px;" onclick="openModal(${d.id}, '${d.name.replace(/'/g, "\\'")}')">Request Blood</button>
+      </div>
+    `).join('')}</div>`;
+  } catch (err) {
+    container.innerHTML = `<p class="empty-note">${err.message}</p>`;
+  }
+}
+
+document.getElementById('searchBtn').addEventListener('click', searchDonors);
+
+function openModal(donorId, donorName) {
+  document.getElementById('modalDonorId').value = donorId;
+  document.getElementById('modalDonorName').value = donorName;
+  document.getElementById('requestModal').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('requestModal').style.display = 'none';
+  document.getElementById('requestForm').reset();
+  document.getElementById('requestMsg').className = 'message';
+}
+
+document.getElementById('requestForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const donorId = document.getElementById('modalDonorId').value;
+  const unitsNeeded = document.getElementById('unitsNeeded').value;
+  const urgency = document.getElementById('urgency').value;
+  const message = document.getElementById('message').value.trim();
+
+  try {
+    await apiRequest('/requests', 'POST', {
+      recipientId: currentUser.id,
+      donorId,
+      unitsNeeded,
+      urgency,
+      message
+    });
+    showMessage('requestMsg', 'Request sent successfully!', 'success');
+    setTimeout(() => {
+      closeModal();
+      loadRequests();
+    }, 1000);
+  } catch (err) {
+    showMessage('requestMsg', err.message, 'error');
+  }
+});
+
+async function loadRequests() {
+  const container = document.getElementById('requestsContainer');
+  try {
+    const data = await apiRequest(`/requests?role=recipient&userId=${currentUser.id}`);
+    if (data.requests.length === 0) {
+      container.innerHTML = '<p class="empty-note">You have not sent any blood requests yet.</p>';
+      return;
+    }
+    container.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Donor</th><th>Blood Group</th><th>Units</th><th>Urgency</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          ${data.requests.map(r => `
+            <tr>
+              <td>${r.donorName}</td>
+              <td><span class="blood-badge">${r.bloodGroup}</span></td>
+              <td>${r.unitsNeeded}</td>
+              <td>${r.urgency}</td>
+              <td><span class="badge ${r.status}">${r.status}</span></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  } catch (err) {
+    container.innerHTML = `<p class="empty-note">${err.message}</p>`;
+  }
+}
+
+loadRequests();
+</script>
+
+</body>
+</html>
